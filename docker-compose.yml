@@ -1,0 +1,75 @@
+version: '3.8'
+
+services:
+  # ==============================
+  # Service 1: MySQL Database
+  # ==============================
+  db:
+    image: mysql:8.0
+    container_name: daily-activity-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-secret}
+      MYSQL_DATABASE: ${DB_NAME:-dailyactivity}
+    ports:
+      - "3306:3306"
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: [ "CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${DB_PASSWORD:-secret}" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - app-network
+
+  # ==============================
+  # Service 2: Express.js Backend
+  # ==============================
+  backend:
+    build: ./backend
+    container_name: daily-activity-backend
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    environment:
+      PORT: 3001
+      DB_HOST: db
+      DB_USER: root
+      DB_PASSWORD: ${DB_PASSWORD:-secret}
+      DB_NAME: ${DB_NAME:-dailyactivity}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - app-network
+
+  # ==============================
+  # Service 3: React Frontend
+  # ==============================
+  frontend:
+    build: ./frontend
+    container_name: daily-activity-frontend
+    restart: unless-stopped
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+    networks:
+      - app-network
+
+# ==============================
+# Volumes (Persistent Storage)
+# ==============================
+volumes:
+  db_data:
+    driver: local
+
+# ==============================
+# Networks
+# ==============================
+networks:
+  app-network:
+    driver: bridge
